@@ -1,2 +1,9 @@
 node_modules
 dist
+__pycache__/
+*.pyc
+.pytest_cache/
+backend/.venv/
+.venv/
+backend/experiments.db
+*.db-journal

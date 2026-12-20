@@ -118,7 +118,7 @@ export default function Evaluation() {
           </div>
         </Card>
       )}
-      {!prepared && <p className="mt-4 text-xs text-slate-500">Saved results are shown from browser storage; reload data to run new experiments.</p>}
+      {!prepared && <p className="mt-4 text-xs text-slate-500">Saved results are loaded from the backend database; prepare a dataset to run new experiments.</p>}
     </>
   );
 }

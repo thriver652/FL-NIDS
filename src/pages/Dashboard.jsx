@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext.jsx';
 import { Alert, Badge, Button, Card, Empty, LinkButton, MODEL_LABELS, PageHeader, Stat, Table, Td, pct } from '../components/ui.jsx';
@@ -14,6 +15,12 @@ function resultText(exp) {
 
 export default function Dashboard() {
   const { datasetName, table, prepared, partition, clientCfg, trainCfg, attackCfg, job, experiments, quickStart } = useApp();
+  const [qsError, setQsError] = useState('');
+  const [qsBusy, setQsBusy] = useState(false);
+  const runQuickStart = async () => {
+    setQsError(''); setQsBusy(true);
+    try { await quickStart(); navigate('/training'); } catch (e) { setQsError(e.message); } finally { setQsBusy(false); }
+  };
   const navigate = useNavigate();
   const lastTrain = experiments.find((e) => e.kind === 'train');
   const m = lastTrain?.result.metrics;
@@ -34,8 +41,9 @@ export default function Dashboard() {
     <>
       <PageHeader title="Federated Learning-Based Network Intrusion Detection"
         subtitle="A working demonstration of federated MLP training with FedAvg and robust coordinate-wise median aggregation, under non-IID data, label-flipping attacks and client dropout.">
-        <Button variant="cyan" onClick={() => { quickStart(); navigate('/training'); }}>Quick start demo</Button>
+        <Button variant="cyan" disabled={qsBusy} onClick={runQuickStart}>{qsBusy ? 'Preparing...' : 'Quick start demo'}</Button>
       </PageHeader>
+      {qsError && <Alert type="error" className="mb-4" title="Quick start failed">{qsError}</Alert>}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat label="Dataset" value={prepared ? prepared.summary.trainRows + prepared.summary.testRows : table ? table.nRows : '-'}
@@ -84,7 +92,7 @@ export default function Dashboard() {
 
       <Card title="Recent experiments" className="mt-6">
         {experiments.length === 0 ? (
-          <p className="text-sm text-slate-400">No experiments yet. Results of every training run, comparison and attack study are stored here (in your browser).</p>
+          <p className="text-sm text-slate-400">No experiments yet. Results of every training run, comparison and attack study are stored here (SQLite database on the backend).</p>
         ) : (
           <Table head={['Experiment', 'Type', 'Clients', 'Attack / dropout', 'Result', 'Time']}>
             {experiments.slice(0, 6).map((e) => {

@@ -1,9 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useApp } from '../context/AppContext.jsx';
-import { datasetStats } from '../ml/preprocess.js';
-import { previewRows, tableToCsv } from '../ml/csv.js';
-import { generateSampleTable } from '../ml/sampleData.js';
+import { api } from '../lib/api.js';
 import { Alert, Badge, Button, Card, COLORS, Field, Input, LinkButton, NumberInput, PageHeader, Select, Stat, Table, Td, tooltipStyle } from '../components/ui.jsx';
 import { barProps, classBarProps, lineProps, ROLE } from '../lib/palette.jsx';
 
@@ -15,8 +13,8 @@ export default function Dataset() {
   const [busy, setBusy] = useState(false);
   const fileRef = useRef(null);
 
-  const stats = useMemo(() => (table ? datasetStats(table, target) : null), [table, target]);
-  const preview = useMemo(() => (table ? previewRows(table, 12) : []), [table]);
+  const stats = table?.stats || null;      // computed by the backend (pandas)
+  const preview = table?.preview || [];
 
   const guard = (fn) => async () => {
     setError(''); setBusy(true);
@@ -25,18 +23,16 @@ export default function Dataset() {
   };
 
   const downloadSample = () => {
-    const csv = tableToCsv(generateSampleTable(6000, 42));
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.href = api.sampleCsvUrl(6000);
     a.download = 'sample_network_traffic.csv';
     a.click();
-    URL.revokeObjectURL(a.href);
   };
 
   const onPrepare = guard(() => {
     if (!(opts.maxRows >= 500)) throw new Error('Max rows must be at least 500.');
     if (!(opts.testSize >= 0.05 && opts.testSize <= 0.5)) throw new Error('Test size must be between 5% and 50%.');
-    prepare(opts);
+    return prepare(opts);
   });
 
   return (
@@ -51,13 +47,13 @@ export default function Dataset() {
               <NumberInput value={rows} min={500} max={30000} step={500} onChange={setRows} />
             </Field>
             <div className="flex gap-2">
-              <Button disabled={busy} onClick={guard(() => { if (!(rows >= 500 && rows <= 30000)) throw new Error('Rows must be between 500 and 30000.'); loadSample(rows); })}>Generate sample</Button>
+              <Button disabled={busy} onClick={guard(() => { if (!(rows >= 500 && rows <= 30000)) throw new Error('Rows must be between 500 and 30000.'); return loadSample(rows); })}>Generate sample</Button>
               <Button variant="ghost" onClick={downloadSample}>Download sample CSV</Button>
             </div>
           </div>
           <div className="space-y-3 rounded-lg bg-navy-900 p-4">
             <div className="text-sm font-medium text-white">Upload CSV</div>
-            <p className="text-xs text-slate-400">Needs a header row, at least 50 rows and one label column. Max 60 MB. Large files are subsampled during preprocessing.</p>
+            <p className="text-xs text-slate-400">Needs a header row, at least 50 rows and one label column. Max 100 MB. Large files are subsampled during preprocessing.</p>
             <input ref={fileRef} type="file" accept=".csv" className="hidden"
               onChange={(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) guard(() => loadFile(f))(); }} />
             <Button variant="ghost" disabled={busy} onClick={() => fileRef.current.click()}>Choose CSV file</Button>
@@ -145,7 +141,7 @@ export default function Dataset() {
                 <input type="range" min={0.1} max={0.4} step={0.05} value={opts.testSize} className="mt-2 w-full"
                   onChange={(e) => setOpts({ ...opts, testSize: Number(e.target.value) })} />
               </Field>
-              <Field label="Max rows used" hint="Keeps browser training fast">
+              <Field label="Max rows used" hint="Large files are subsampled (stratified)">
                 <NumberInput value={opts.maxRows} min={500} step={500} onChange={(v) => setOpts({ ...opts, maxRows: v })} />
               </Field>
             </div>

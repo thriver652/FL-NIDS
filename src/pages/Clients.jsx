@@ -23,12 +23,12 @@ export default function Clients() {
     );
   }
 
-  const create = () => {
+  const create = async () => {
     setError('');
     try {
       if (!(cfg.numClients >= 3 && cfg.numClients <= 5)) throw new Error('Number of clients must be between 3 and 5.');
       if (!(cfg.alpha >= 0.05 && cfg.alpha <= 10)) throw new Error('Alpha must be between 0.05 and 10.');
-      configureClients(cfg);
+      await configureClients(cfg);
     } catch (e) { setError(e.message); }
   };
 

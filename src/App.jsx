@@ -36,7 +36,7 @@ function Logo() {
 }
 
 export default function App() {
-  const { job, print, setPrint } = useApp();
+  const { job, print, setPrint, backend, connect } = useApp();
   return (
     <div className="flex min-h-full bg-navy-900 print:bg-white">
       <PatternDefs />
@@ -62,7 +62,7 @@ export default function App() {
           </button>
           {job.status === 'running'
             ? <span className="flex items-center gap-2 text-cyan"><span className="h-2 w-2 animate-pulse rounded-full bg-cyan" />Training in progress</span>
-            : <span>B.Tech project demo</span>}
+            : <span className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${backend.status === 'online' ? 'bg-emerald-400' : backend.status === 'offline' ? 'bg-red-400' : 'bg-slate-500'}`} />Backend {backend.status}</span>}
         </div>
       </aside>
 
@@ -76,6 +76,12 @@ export default function App() {
           <button type="button" onClick={() => setPrint(!print)} className="ml-auto whitespace-nowrap rounded-md border border-navy-600 px-3 py-1.5 text-xs font-medium text-slate-300">{print ? 'Print mode: on' : 'Print mode'}</button>
         </nav>
         <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-8 md:px-8">
+          {backend.status === 'offline' && (
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-200 print:hidden">
+              <span><b>Backend offline.</b> Start it in a terminal: <code className="rounded bg-navy-950 px-1.5 py-0.5 text-xs">cd backend &amp;&amp; uvicorn app:app --reload --port 8000</code></span>
+              <button type="button" onClick={connect} className="rounded-md border border-red-400/50 px-3 py-1 text-xs font-medium hover:bg-red-500/20">Retry</button>
+            </div>
+          )}
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/dataset" element={<Dataset />} />

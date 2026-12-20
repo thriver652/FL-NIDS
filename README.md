@@ -1,61 +1,115 @@
 # FL-NIDS: Federated Learning-Based Network Intrusion Detection with Robust Model Aggregation
 
-Frontend-only B.Tech project (React + Vite + Tailwind CSS + Recharts). There is **no backend**:
-the federated training engine (MLP, FedAvg, coordinate-wise median, label-flipping, client dropout)
-runs in the browser inside a Web Worker, so every number on screen comes from real training.
+B.Tech project: a working web application that demonstrates federated training of an MLP intrusion
+detector with **FedAvg** and robust **coordinate-wise median** aggregation, under IID / non-IID data,
+**label-flipping attacks** and **client dropout**.
 
-## Run it
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, Vite, Tailwind CSS 4, Recharts |
+| Backend | Python, FastAPI |
+| Machine learning | PyTorch (MLP), scikit-learn (preprocessing + metrics), NumPy, Pandas |
+| Storage | SQLite (experiment history, `backend/experiments.db`) |
 
-Requires Node.js 18+ (tested with Node 22).
+Every number on screen comes from real training on the backend. No metrics are hardcoded.
 
-```bash
-npm install
-npm run dev        # open the URL it prints (http://localhost:5173)
+## Architecture
+
+```
+React UI (Vite, port 5173)  --/api-->  FastAPI (port 8000)
+                                         |- fl_nids/data.py       load CSV, statistics, preprocessing
+                                         |- fl_nids/partition.py  IID / non-IID (Dirichlet) split
+                                         |- fl_nids/model.py      PyTorch MLP, LocalTrain (SGD)
+                                         |- fl_nids/federated.py  FedAvg, Median, label flipping, dropout, baselines
+                                         |- fl_nids/metrics.py    accuracy, macro P/R/F1, FPR, confusion matrix
+                                         |- fl_nids/jobs.py       background training thread + progress
+                                         '- fl_nids/store.py      SQLite experiment history
 ```
 
-Production build: `npm run build && npm run preview`.
-Engine sanity test without a browser: `node scripts/engine-test.mjs`.
+Training runs in a background thread; the UI polls `/api/jobs/current` and draws loss and accuracy round by round.
+
+## Setup (Windows, first time)
+
+Requires **Python 3.10+** (Anaconda is fine) and **Node.js 18+**.
+
+```bat
+cd backend
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+cd ..
+npm install
+```
+
+(With Anaconda you can skip the venv and run `pip install -r backend\requirements.txt` in the Anaconda Prompt.)
+
+## Run
+
+**Option A - double-click `start.bat`** (opens the backend and frontend in two windows), then open http://localhost:5173.
+
+**Option B - two terminals:**
+
+```bat
+:: terminal 1 - backend
+cd backend
+.venv\Scripts\activate
+uvicorn app:app --reload --port 8000
+
+:: terminal 2 - frontend
+npm run dev
+```
+
+Open http://localhost:5173. API docs (Swagger): http://localhost:8000/docs.
+
+**Single server for the demo:** `npm run build`, then start only the backend; it also serves the built UI at http://localhost:8000.
+
+## Tests
+
+```bat
+cd backend
+pytest -q
+```
+
+Covers the aggregation rules, label flipping, partitioning, the full quick-start -> train -> compare -> sweep flow, CSV upload and error handling.
 
 ## Demo script (about 3 minutes)
 
-1. **Dashboard** -> *Quick start demo* (loads synthetic traffic, preprocesses it, creates 5 IID clients).
-2. **Federated Learning** -> pick FedAvg or Median, press *Start federated training*; watch loss/accuracy per round.
+1. **Dashboard** -> *Quick start demo* (synthetic traffic, preprocessing, 5 IID clients).
+2. **Federated Learning** -> pick FedAvg or Median, *Start federated training*; watch loss/accuracy per round.
 3. **Clients** -> switch to *Non-IID*, *Re-create clients*, view the skewed class distribution.
-4. **Attack Simulation** -> mark Client 1 and 2 malicious (label flipping), run *Vary number of malicious clients*.
-5. **Model Comparison** -> *Run comparison* for Centralized vs Local Ensemble vs FedAvg vs Median.
+4. **Attack Simulation** -> mark Client 1 malicious (label flipping), run *Vary number of malicious clients* or the dropout study.
+5. **Model Comparison** -> *Run comparison*: Centralized vs Local Ensemble vs FedAvg vs Median.
 6. **Evaluation** -> accuracy, macro precision/recall/F1, false-positive rate, confusion matrix, communication payload.
 
-## Print / photocopy mode
-
-For photocopies, Xerox and mono laser printers, switch on **Print mode** (toggle at the bottom of the sidebar).
-It uses a white page, black text and well-separated grays. Charts get a second cue besides color:
-dashed vs solid lines with different markers (circle, square, triangle, diamond) and hatched / dotted / solid bar fills.
-The confusion matrix uses darkness for counts and a thick border for correct predictions.
-Then press `Ctrl+P`, tick **Background graphics**, and print (the sidebar is hidden automatically).
-The palette lives in `src/lib/palette.jsx` and the CSS overrides at the end of `src/index.css`.
+Typical result on the synthetic data (5 IID clients, 10 rounds): all four models reach about 89-90% accuracy with no attack.
+With one label-flipping client, FedAvg drops to about 75% while Median stays near 89%.
+On non-IID data Median is weaker than FedAvg, because honest client updates differ a lot. This is the trade-off the paper discusses.
 
 ## Where things are
 
 | Paper concept | File |
 |---|---|
-| MLP (forward, backprop, SGD) | `src/ml/mlp.js` |
-| LocalTrain, FedAvg, coordinate-wise median, dropout schedule, label flipping, clipping/noise | `src/ml/federated.js` |
-| IID / non-IID (Dirichlet) partitioning | `src/ml/partition.js` |
-| Missing values, one-hot encoding, normalisation | `src/ml/preprocess.js` |
-| Accuracy, macro P/R/F1, FPR, confusion matrix | `src/ml/metrics.js` |
-| Centralized and local-ensemble baselines | `src/ml/federated.js` (`runCentralized`, `runLocalEnsemble`) |
-| Synthetic traffic generator | `src/ml/sampleData.js` |
-| Background training (Web Worker) | `src/ml/worker.js`, `src/lib/engine.js` |
+| MLP (PyTorch), LocalTrain (mini-batch SGD with momentum) | `backend/fl_nids/model.py` |
+| FedAvg, coordinate-wise median, dropout schedule, label flipping, clipping/noise | `backend/fl_nids/federated.py` |
+| Centralized and local-ensemble baselines | `backend/fl_nids/federated.py` (`run_centralized`, `run_local_ensemble`) |
+| IID / non-IID (Dirichlet) partitioning | `backend/fl_nids/partition.py` |
+| Missing values, one-hot encoding, normalisation, stratified split | `backend/fl_nids/data.py` |
+| Accuracy, macro P/R/F1, FPR, confusion matrix | `backend/fl_nids/metrics.py` |
+| REST API | `backend/app.py` |
+| Frontend API client / state | `src/lib/api.js`, `src/context/AppContext.jsx` |
 | Pages | `src/pages/*` |
 
 ## Notes for the viva
 
-- **FedAvg**: `w = sum_k (n_k / N) w_k`. **Median**: `w[j] = median_k w_k[j]` per parameter.
-- Test data is held out by the server; scalers/imputers are fitted on training data only.
-- Centralized MLP uses clean pooled data (upper-bound benchmark). The local ensemble averages the softmax outputs of independently trained client models.
+- **FedAvg**: `w = sum_k (n_k / N) w_k`. **Median**: `w[j] = median_k w_k[j]` for every parameter j (`torch.quantile(..., 0.5)`).
+- A model update is the flat parameter vector (`parameters_to_vector`), so both aggregators work on vectors.
+- The test set is held out by the server. Imputers, encoders and scalers are fitted on the training split only (scikit-learn `ColumnTransformer`).
+- The centralized MLP uses clean pooled data (upper-bound benchmark, needs data sharing). The local ensemble averages the softmax outputs of independently trained client models.
 - Same seed => same data split, initial model and dropout schedule for every method, so comparisons are fair.
-- Median is robust to a minority of label-flipping clients on IID data, but non-IID data makes honest client updates differ a lot, which can hurt the median. Run the Attack Simulation study to see this yourself.
-- Update clipping and Gaussian noise (Federated Learning page, advanced) are implementation-level protections, not a differential-privacy guarantee (as stated in the paper).
-- The paper reports no verified numeric results, so none are hardcoded here.
-- Experiment history is stored in the browser's localStorage (last 25 runs).
-- The default dataset is synthetic. To use CIC-IDS2017, upload a sampled CSV (a few thousand to ~60 MB) on the Dataset page and choose the label column.
+- Update clipping and Gaussian noise (Federated Learning page, advanced) are implementation-level protections, not a formal differential-privacy guarantee.
+- The default dataset is synthetic (5 classes: Benign, DoS, PortScan, BruteForce, Botnet, with missing values and categorical columns). To use CIC-IDS2017, upload a sampled CSV (up to 100 MB) on the Dataset page and choose the label column.
+
+## Print / photocopy mode
+
+Toggle **Print mode** at the bottom of the sidebar for a white page with grayscale, pattern-coded charts.
+Then press `Ctrl+P` and tick **Background graphics**.
