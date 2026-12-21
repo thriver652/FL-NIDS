@@ -1,0 +1,59 @@
+# On every push to main: run the backend tests and the frontend build, then deploy to Hugging Face Spaces.
+# One-time setup: add a repository secret HF_TOKEN (Hugging Face token with write access).
+# Optional repository variable HF_SPACE = "<hf-user>/<space-name>" (default "<hf-user>/fl-nids").
+name: Test and deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend packages
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install -r backend/requirements.txt
+      - name: Backend tests
+        working-directory: backend
+        run: python -m pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Frontend build
+        run: |
+          npm ci
+          npm run build
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_SPACE: ${{ vars.HF_SPACE }}
+      COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip when no token is configured
+        if: env.HF_TOKEN == ''
+        run: echo "::notice::HF_TOKEN secret is not set, so deployment was skipped. See README > Deploy."
+      - uses: actions/setup-python@v5
+        if: env.HF_TOKEN != ''
+        with:
+          python-version: "3.12"
+      - name: Deploy to Hugging Face Spaces
+        if: env.HF_TOKEN != ''
+        run: |
+          pip install "huggingface_hub>=0.24"
+          python scripts/deploy_hf.py
