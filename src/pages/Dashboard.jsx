@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { lineProps } from '../lib/palette.jsx';
 import { useApp } from '../context/AppContext.jsx';
-import { Alert, Badge, Button, Card, Empty, LinkButton, MODEL_LABELS, PageHeader, Stat, Table, Td, pct } from '../components/ui.jsx';
+import { Alert, Badge, Button, Card, COLORS, tooltipStyle, Empty, LinkButton, MODEL_LABELS, PageHeader, Stat, Table, Td, pct } from '../components/ui.jsx';
 
 function resultText(exp) {
   const r = exp.result;
@@ -14,7 +16,7 @@ function resultText(exp) {
 }
 
 export default function Dashboard() {
-  const { datasetName, table, prepared, partition, clientCfg, trainCfg, attackCfg, job, experiments, quickStart } = useApp();
+  const { datasetName, table, prepared, partition, clientCfg, trainCfg, attackCfg, job, experiments, quickStart, modelInfo, print } = useApp();
   const [qsError, setQsError] = useState('');
   const [qsBusy, setQsBusy] = useState(false);
   const runQuickStart = async () => {
@@ -35,6 +37,7 @@ export default function Dashboard() {
     { done: !!partition, label: 'Create federated clients', to: '/clients' },
     { done: !!lastTrain, label: 'Train a federated model', to: '/training' },
     { done: experiments.some((e) => e.kind === 'compare'), label: 'Compare all four models', to: '/comparison' },
+    { done: !!modelInfo, label: 'Detect intrusions live', to: '/detection' },
   ];
 
   return (
@@ -46,7 +49,7 @@ export default function Dashboard() {
       {qsError && <Alert type="error" className="mb-4" title="Quick start failed">{qsError}</Alert>}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <Stat label="Dataset" value={prepared ? prepared.summary.trainRows + prepared.summary.testRows : table ? table.nRows : '-'}
+        <Stat label="Dataset" value={prepared ? (prepared.summary.trainRows + prepared.summary.testRows).toLocaleString() : table ? table.nRows.toLocaleString() : '-'}
           hint={datasetName || 'No dataset loaded'} />
         <Stat label="Federated clients" value={partition ? partition.parts.length : '-'}
           hint={partition ? (clientCfg.distribution === 'iid' ? 'IID split' : `Non-IID (alpha ${clientCfg.alpha})`) : 'Not configured'} accent="text-cyan" />
@@ -66,6 +69,20 @@ export default function Dashboard() {
                   <div className="mt-1 text-xl font-semibold text-white">{pct(v)}</div>
                 </div>
               ))}
+              <div className="col-span-2 mt-2 h-44 sm:col-span-5">
+                <div className="mb-1 text-xs text-slate-400">Global model accuracy and macro F1 per communication round</div>
+                <ResponsiveContainer>
+                  <LineChart data={lastTrain.result.history} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+                    <CartesianGrid stroke={COLORS.grid} strokeDasharray="3 3" />
+                    <XAxis dataKey="round" stroke={COLORS.axis} fontSize={11} />
+                    <YAxis stroke={COLORS.axis} fontSize={11} domain={[0, 1]} tickFormatter={(v) => `${Math.round(v * 100)}%`} />
+                    <Tooltip {...tooltipStyle} formatter={(v) => pct(v)} labelFormatter={(r) => `Round ${r}`} />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                    <Line type="monotone" dataKey="accuracy" name="Accuracy" {...lineProps('s1', print, '#3b82f6')} />
+                    <Line type="monotone" dataKey="f1_macro" name="Macro F1" {...lineProps('s2', print, '#22d3ee')} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           ) : (
             <Empty title="No trained model yet" action={<LinkButton to="/training" variant="primary">Go to Federated Learning</LinkButton>}>

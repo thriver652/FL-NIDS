@@ -22,8 +22,8 @@ function SweepChart({ sweep }) {
             <YAxis {...axis} domain={[0, 1]} tickFormatter={(v) => `${Math.round(v * 100)}%`} />
             <Tooltip {...tooltipStyle} formatter={(v) => pct(v)} />
             <Legend verticalAlign="top" wrapperStyle={{ fontSize: 12 }} />
-            <Line type="monotone" dataKey="FedAvg" {...lineProps('s1', print, COLORS.fedavg, { r: 4 })} />
-            <Line type="monotone" dataKey="Median" {...lineProps('s2', print, COLORS.median, { r: 4 })} />
+            <Line type="linear" dataKey="FedAvg" {...lineProps('s1', print, COLORS.fedavg, { r: 4 })} />
+            <Line type="linear" dataKey="Median" {...lineProps('s2', print, COLORS.median, { r: 4 })} />
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -46,6 +46,11 @@ function SweepChart({ sweep }) {
             );
           })}
         </Table>
+        <p className="mt-3 text-xs text-slate-400">
+          {isMal
+            ? `How to read this: the coordinate-wise median ignores a minority of poisoned updates, so it stays accurate while fewer than half of the clients are malicious (here up to ${Math.ceil(sweep.values.length / 2) - 1} of ${sweep.values.length} clients). Once malicious clients are the majority, the median itself is a poisoned value and collapses (its 50% breakdown point). FedAvg is pulled away by even one attacker, but more gradually.`
+            : 'How to read this: dropout reduces how many updates are aggregated each round. Training still converges because at least one client always participates; with very high dropout the global model is trained on less data per round, so accuracy and stability drop.'}
+        </p>
       </Card>
     </>
   );
