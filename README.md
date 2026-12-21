@@ -22,6 +22,7 @@ React UI (Vite, port 5173)  --/api-->  FastAPI (port 8000)
                                          |- fl_nids/model.py      PyTorch MLP, LocalTrain (SGD)
                                          |- fl_nids/federated.py  FedAvg, Median, label flipping, dropout, baselines
                                          |- fl_nids/metrics.py    accuracy, macro P/R/F1, FPR, confusion matrix
+                                         |- fl_nids/detect.py     live detection with the trained global model
                                          |- fl_nids/jobs.py       background training thread + progress
                                          '- fl_nids/store.py      SQLite experiment history
 ```
@@ -70,7 +71,7 @@ cd backend
 pytest -q
 ```
 
-Covers the aggregation rules, label flipping, partitioning, the full quick-start -> train -> compare -> sweep flow, CSV upload and error handling.
+Covers the aggregation rules, label flipping, partitioning, the full quick-start -> train -> compare -> sweep flow, CSV upload, live detection, model export and error handling.
 
 ## Demo script (about 3 minutes)
 
@@ -79,7 +80,12 @@ Covers the aggregation rules, label flipping, partitioning, the full quick-start
 3. **Clients** -> switch to *Non-IID*, *Re-create clients*, view the skewed class distribution.
 4. **Attack Simulation** -> mark Client 1 malicious (label flipping), run *Vary number of malicious clients* or the dropout study.
 5. **Model Comparison** -> *Run comparison*: Centralized vs Local Ensemble vs FedAvg vs Median.
-6. **Evaluation** -> accuracy, macro precision/recall/F1, false-positive rate, confusion matrix, communication payload.
+6. **Evaluation** -> accuracy, macro precision/recall/F1, false-positive rate, confusion matrix, client divergence, communication payload. *Export CSV* for the report.
+7. **Live Detection** -> *Analyse flows* classifies unseen test traffic with the trained global model (verdict + confidence),
+   or upload a CSV of flows. *Download .pt* saves the trained model.
+
+Tip for the viva: mark one client malicious and train with FedAvg. The **Client update divergence** chart shows that client's
+update far from the others every round. Train again with Median and accuracy recovers, because the median ignores that outlier.
 
 Typical result on the synthetic data (5 IID clients, 10 rounds): all four models reach about 89-90% accuracy with no attack.
 With one label-flipping client, FedAvg drops to about 75% while Median stays near 89%.
@@ -95,6 +101,8 @@ On non-IID data Median is weaker than FedAvg, because honest client updates diff
 | IID / non-IID (Dirichlet) partitioning | `backend/fl_nids/partition.py` |
 | Missing values, one-hot encoding, normalisation, stratified split | `backend/fl_nids/data.py` |
 | Accuracy, macro P/R/F1, FPR, confusion matrix | `backend/fl_nids/metrics.py` |
+| Client update divergence (L2 distance to the aggregated model) | `backend/fl_nids/federated.py` (`client_dist`) |
+| Live detection, model export | `backend/fl_nids/detect.py`, `src/pages/Detection.jsx` |
 | REST API | `backend/app.py` |
 | Frontend API client / state | `src/lib/api.js`, `src/context/AppContext.jsx` |
 | Pages | `src/pages/*` |

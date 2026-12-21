@@ -80,7 +80,7 @@ def generate_sample(n_rows=6000, seed=42, missing_rate=0.02, overlap=0.06):
     return df
 
 
-def read_csv(raw: bytes) -> pd.DataFrame:
+def read_csv(raw: bytes, min_rows=50) -> pd.DataFrame:
     """Reads an uploaded CSV and converts mostly-numeric columns to numbers."""
     try:
         df = pd.read_csv(io.BytesIO(raw), na_values=MISSING_TOKENS, keep_default_na=True,
@@ -90,8 +90,8 @@ def read_csv(raw: bytes) -> pd.DataFrame:
     df.columns = [str(c).strip() for c in df.columns]
     if df.shape[1] < 2:
         raise DataError("The CSV needs at least 2 columns (features + a target label).")
-    if len(df) < 50:
-        raise DataError("The CSV needs at least 50 rows to train and evaluate a model.")
+    if len(df) < min_rows:
+        raise DataError(f"The CSV needs at least {min_rows} rows.")
     if df.columns.duplicated().any():
         raise DataError("The CSV has duplicate column names. Please rename them.")
 
@@ -258,7 +258,10 @@ def prepare_dataset(df, target, missing_strategy="median", scaling="standard", t
     feature_names = [str(n).split("__", 1)[-1] for n in transformer.get_feature_names_out()]
     dist = lambda y: np.bincount(y, minlength=len(class_names)).tolist()  # noqa: E731
     data = {"Xtr": Xtr, "ytr": y_tr.astype(np.int64), "Xte": Xte, "yte": y_te.astype(np.int64),
-            "d": Xtr.shape[1], "classNames": class_names, "featureNames": feature_names}
+            "d": Xtr.shape[1], "classNames": class_names, "featureNames": feature_names,
+            # kept so new traffic can be transformed exactly like the training data (live detection)
+            "transformer": transformer, "features": features, "catCols": cat_cols, "target": target,
+            "Xte_raw": X_te.reset_index(drop=True)}
     summary = {
         "target": target, "missingStrategy": missing_strategy, "scaling": scaling,
         "trainRows": int(len(y_tr)), "testRows": int(len(y_te)), "nFeatures": int(Xtr.shape[1]),

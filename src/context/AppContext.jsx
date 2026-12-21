@@ -29,6 +29,7 @@ export function AppProvider({ children }) {
   const [attackCfg, setAttackCfg] = useState(() => load('fl.attack', DEFAULT_ATTACK));
   const [experiments, setExperiments] = useState([]);
   const [job, setJob] = useState(IDLE);
+  const [modelInfo, setModelInfo] = useState(null); // latest trained global model (Live Detection)
   const [backend, setBackend] = useState({ status: 'checking', error: null });
   const [print, setPrint] = useState(() => localStorage.getItem('fl.print') === '1'); // photocopy-friendly mode
   const poll = useRef(null);
@@ -70,7 +71,7 @@ export function AppProvider({ children }) {
         setJob({ ...IDLE, ...j });
         if (j.status !== 'running') {
           stopPolling();
-          if (j.status === 'done') refreshExperiments();
+          if (j.status === 'done') { refreshExperiments(); if (j.kind === 'train') api.model().then(setModelInfo).catch(() => {}); }
         }
       } catch (e) {
         stopPolling();
@@ -85,8 +86,8 @@ export function AppProvider({ children }) {
     setBackend({ status: 'checking', error: null });
     try {
       await api.health();
-      const [s, exps, j] = await Promise.all([api.state(), api.experiments(), api.job()]);
-      applyState(s); setExperiments(exps);
+      const [s, exps, j, mi] = await Promise.all([api.state(), api.experiments(), api.job(), api.model()]);
+      applyState(s); setExperiments(exps); setModelInfo(mi);
       if (j.status === 'running') { setJob({ ...IDLE, ...j }); startPolling(); }
       setBackend({ status: 'online', error: null });
     } catch (e) {
@@ -173,7 +174,7 @@ export function AppProvider({ children }) {
   const value = {
     table, datasetName: table?.name || '', target, setTarget, prepared, partition,
     clientCfg, trainCfg, setTrainCfg, attackCfg, setAttackCfg,
-    experiments, job, setJob, print, setPrint, backend, connect,
+    experiments, job, setJob, modelInfo, print, setPrint, backend, connect,
     loadSample, loadFile, prepare, configureClients,
     startTrain, startCompare, startSweep, cancelJob, clearExperiments, deleteExperiment, quickStart,
   };

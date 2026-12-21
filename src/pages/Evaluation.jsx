@@ -2,7 +2,9 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useApp } from '../context/AppContext.jsx';
-import { Badge, Card, COLORS, ConfusionMatrix, Empty, LinkButton, MODEL_LABELS, PageHeader, Select, Stat, Table, Td, formatBytes, pct, tooltipStyle } from '../components/ui.jsx';
+import { DivergenceChart } from './Training.jsx';
+import { downloadCsv, r4 } from '../lib/download.js';
+import { Badge, Button, Card, COLORS, ConfusionMatrix, Empty, LinkButton, MODEL_LABELS, PageHeader, Select, Stat, Table, Td, formatBytes, pct, tooltipStyle } from '../components/ui.jsx';
 import { barProps, classBarProps, lineProps, ROLE } from '../lib/palette.jsx';
 
 /** Turns saved experiments into a flat list of evaluable models. */
@@ -97,7 +99,11 @@ export default function Evaluation() {
         </Card>
       </div>
 
-      <Card title="Per-class metrics" className="mt-6">
+      <Card title="Per-class metrics" className="mt-6" right={
+        <Button variant="ghost" onClick={() => downloadCsv(`fl_nids_per_class_${selected.key.replace(':', '_')}.csv`, ['class', 'support', 'precision', 'recall', 'f1', 'fpr'],
+          [...m.per_class.map((c) => [c.class, c.support, r4(c.precision), r4(c.recall), r4(c.f1), r4(c.fpr)]),
+            ['MACRO AVERAGE', m.per_class.reduce((s, c) => s + c.support, 0), r4(m.precision_macro), r4(m.recall_macro), r4(m.f1_macro), r4(m.fpr_macro)],
+            ['ACCURACY', '', '', '', r4(m.accuracy), '']])}>Export CSV</Button>}>
         <Table head={['Class', 'Support', 'Precision', 'Recall', 'F1-score', 'False-positive rate']}>
           {m.per_class.map((c) => (
             <tr key={c.class}>
@@ -107,6 +113,10 @@ export default function Evaluation() {
           ))}
         </Table>
       </Card>
+
+      {exp.kind === 'train' && exp.result.history?.some((h) => h.client_dist) && (
+        <div className="mt-6"><DivergenceChart history={exp.result.history} malicious={attack.malicious} nClients={clients.numClients} /></div>
+      )}
 
       {payload && (
         <Card title="Communication payload estimate" subtitle="Every participating client downloads the global model and uploads its update each round." className="mt-6">

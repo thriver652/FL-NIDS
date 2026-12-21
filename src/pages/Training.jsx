@@ -51,6 +51,36 @@ export function RoundCharts({ history }) {
   );
 }
 
+/** Distance of every client's uploaded model from the aggregated global model, per round. */
+export function DivergenceChart({ history, malicious, nClients }) {
+  const { print } = useApp();
+  const rows = history.filter((h) => h.client_dist);
+  if (!rows.length) return null;
+  const data = rows.map((h) => ({ round: h.round, ...Object.fromEntries(Object.entries(h.client_dist).map(([k, v]) => [`Client ${+k + 1}`, v])) }));
+  const honest = ['#3b82f6', '#22d3ee', '#a78bfa', '#34d399', '#60a5fa'];
+  const axis = { stroke: COLORS.axis, fontSize: 11 };
+  return (
+    <Card title="Client update divergence" subtitle="L2 distance between each client's uploaded model and the new global model. Label-flipping clients (red) send updates far from the honest ones, which is why the coordinate-wise median ignores them.">
+      <div className="h-64">
+        <ResponsiveContainer>
+          <LineChart data={data} margin={{ top: 5, right: 10, left: 0, bottom: 5 }}>
+            <CartesianGrid stroke={COLORS.grid} strokeDasharray="3 3" />
+            <XAxis dataKey="round" {...axis} label={{ value: 'Round', position: 'insideBottom', offset: -2, fill: COLORS.axis, fontSize: 11 }} />
+            <YAxis {...axis} />
+            <Tooltip {...tooltipStyle} formatter={(v) => (v == null ? 'dropped out' : v.toFixed(3))} />
+            <Legend wrapperStyle={{ fontSize: 12 }} />
+            {Array.from({ length: nClients }, (_, k) => {
+              const bad = malicious.includes(k);
+              return <Line key={k} type="monotone" dataKey={`Client ${k + 1}`} connectNulls name={`Client ${k + 1}${bad ? ' (malicious)' : ''}`}
+                {...lineProps(bad ? 's2' : 's1', print, bad ? '#f87171' : honest[k % honest.length])} strokeWidth={bad ? 2.5 : 1.5} />;
+            })}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </Card>
+  );
+}
+
 export default function Training() {
   const { prepared, partition, trainCfg, setTrainCfg, attackCfg, job, startTrain, experiments } = useApp();
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -132,9 +162,10 @@ export default function Training() {
       <div className="mt-6 space-y-6">
         <JobPanel kinds={['train']} />
         {showRun && history.length > 0 && <RoundCharts history={history} />}
+        {showRun && history.length > 0 && <DivergenceChart history={history} malicious={attackCfg.malicious} nClients={partition.parts.length} />}
 
         {finished && (
-          <Card title="Training complete" right={<LinkButton to={`/evaluation?exp=${finished.id}`} variant="cyan">Open full evaluation</LinkButton>}>
+          <Card title="Training complete" right={<div className="flex gap-2"><LinkButton to="/detection" variant="ghost">Try live detection</LinkButton><LinkButton to={`/evaluation?exp=${finished.id}`} variant="cyan">Open full evaluation</LinkButton></div>}>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
               {[['Accuracy', finished.result.metrics.accuracy], ['Precision', finished.result.metrics.precision_macro], ['Recall', finished.result.metrics.recall_macro], ['Macro F1', finished.result.metrics.f1_macro], ['FPR', finished.result.metrics.fpr_macro]].map(([k, v]) => (
                 <div key={k} className="rounded-lg bg-navy-900 p-3"><div className="text-xs text-slate-400">{k}</div><div className="mt-1 text-xl font-semibold text-white">{pct(v)}</div></div>

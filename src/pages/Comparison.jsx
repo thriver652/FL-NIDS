@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { useApp } from '../context/AppContext.jsx';
+import { downloadCsv, r4 } from '../lib/download.js';
 import JobPanel from '../components/JobPanel.jsx';
 import { Alert, Badge, Button, Card, COLORS, ConfusionMatrix, Empty, LinkButton, MODEL_LABELS, PageHeader, Select, Table, Td, pct, tooltipStyle } from '../components/ui.jsx';
 import { barProps, classBarProps, lineProps, ROLE } from '../lib/palette.jsx';
@@ -82,7 +83,9 @@ export default function Comparison() {
           </Card>
         </div>
 
-        <Card title="Result table" className="mt-6">
+        <Card title="Result table" className="mt-6" right={
+          <Button variant="ghost" onClick={() => downloadCsv('fl_nids_model_comparison.csv', ['model', 'accuracy', 'precision_macro', 'recall_macro', 'f1_macro', 'fpr_macro', 'time_s'],
+            KEYS.map((k) => { const m = models[k].metrics; return [MODEL_LABELS[k], r4(m.accuracy), r4(m.precision_macro), r4(m.recall_macro), r4(m.f1_macro), r4(m.fpr_macro), models[k].duration_s.toFixed(2)]; }))}>Export CSV</Button>}>
           <Table head={['Model', 'Accuracy', 'Precision', 'Recall', 'Macro F1', 'FPR', 'Time']}>
             {KEYS.map((k) => {
               const m = models[k].metrics;

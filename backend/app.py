@@ -22,6 +22,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from fl_nids.detect import detect_csv, detect_test_sample, export_model
 from fl_nids.data import DataError, dataset_stats, describe, generate_sample, prepare_dataset, read_csv, suggest_target
 from fl_nids.jobs import JobManager
 from fl_nids.model import parse_hidden
@@ -50,6 +51,9 @@ class Session:
     parts = None       # list of index arrays, one per client
     matrix = None      # clients x classes counts
     clients_cfg = None
+    model = None       # latest trained federated global model (for live detection)
+    model_data = None  # the preprocessed dataset that model was trained on
+    model_info = None
 
 
 S = Session()
@@ -105,6 +109,11 @@ class SweepCfg(BaseModel):
     values: List[float]
 
 
+class DetectReq(BaseModel):
+    n: int = Field(25, ge=1, le=200)
+    seed: Optional[int] = None
+
+
 class JobReq(BaseModel):
     kind: Literal["train", "compare", "sweep"]
     label: str = ""
@@ -115,6 +124,15 @@ class JobReq(BaseModel):
 
 def bad(msg, code=400):
     raise HTTPException(status_code=code, detail=msg)
+
+
+def strip_private(obj):
+    """Removes in-memory-only entries (keys starting with '_', e.g. the torch model) before saving JSON."""
+    if isinstance(obj, dict):
+        return {k: strip_private(v) for k, v in obj.items() if not str(k).startswith("_")}
+    if isinstance(obj, list):
+        return [strip_private(v) for v in obj]
+    return obj
 
 
 # ------------------------------------------------------------------ session helpers
@@ -260,10 +278,22 @@ def start_job(req: JobReq):
     config = {"train": train, "attack": attack, "clients": S.clients_cfg}
     dataset_name = S.name
 
+    data_used = S.data
+
     def on_done(result):
+        if result["kind"] == "train":  # keep the trained global model for the Live Detection page
+            S.model, S.model_data = result["_model"], data_used
+        result = strip_private(result)
         exp = {"id": uuid.uuid4().hex[:10], "createdAt": datetime.now(timezone.utc).isoformat(),
                "kind": result["kind"], "label": label, "dataset": dataset_name, "config": config, "result": result}
         store.add(exp)
+        if result["kind"] == "train":
+            m = result["metrics"]
+            S.model_info = {"experimentId": exp["id"], "label": label, "algorithm": train["algorithm"],
+                            "trainedAt": exp["createdAt"], "dataset": dataset_name, "accuracy": m["accuracy"],
+                            "f1_macro": m["f1_macro"], "classNames": data_used["classNames"],
+                            "features": data_used["features"], "target": data_used["target"],
+                            "malicious": attack["malicious"], "dropoutRate": attack["dropoutRate"]}
         return exp["id"]
 
     jobs.start(req.kind, label, on_done, data=S.data, parts=list(S.parts), attack=attack, train=train,
@@ -280,6 +310,44 @@ def current_job():
 def cancel_job():
     jobs.cancel()
     return jobs.snapshot()
+
+
+# ------------------------------------------------------------------ routes: live detection
+def need_model():
+    if S.model is None:
+        bad("No trained model yet. Run federated training first (Federated Learning page).")
+
+
+@app.get("/api/model")
+def model_info():
+    return S.model_info
+
+
+@app.get("/api/model/download")
+def model_download():
+    need_model()
+    name = f"fl_nids_{S.model_info['algorithm']}_global_model.pt"
+    return Response(export_model(S.model, S.model_data, S.model_info), media_type="application/octet-stream",
+                    headers={"Content-Disposition": f"attachment; filename={name}"})
+
+
+@app.post("/api/detect/sample")
+def detect_sample(req: DetectReq):
+    need_model()
+    rows, summary = detect_test_sample(S.model, S.model_data, req.n, req.seed)
+    return {"source": "Held-out test set", "rows": rows, "summary": summary}
+
+
+@app.post("/api/detect/upload")
+async def detect_upload(file: UploadFile = File(...)):
+    need_model()
+    if not file.filename or not file.filename.lower().endswith(".csv"):
+        bad("Please upload a .csv file.")
+    try:
+        rows, summary = detect_csv(S.model, S.model_data, await file.read())
+    except (DataError, ValueError) as exc:
+        bad(str(exc))
+    return {"source": file.filename, "rows": rows, "summary": summary}
 
 
 # ------------------------------------------------------------------ routes: experiments

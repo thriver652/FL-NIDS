@@ -8,6 +8,7 @@ import Training from './pages/Training.jsx';
 import Attacks from './pages/Attacks.jsx';
 import Evaluation from './pages/Evaluation.jsx';
 import Comparison from './pages/Comparison.jsx';
+import Detection from './pages/Detection.jsx';
 
 const NAV = [
   { to: '/', label: 'Dashboard', icon: 'M3 12l9-9 9 9M5 10v10h14V10' },
@@ -17,6 +18,7 @@ const NAV = [
   { to: '/attacks', label: 'Attack Simulation', icon: 'M12 3l9 16H3L12 3zM12 10v4M12 17v.5' },
   { to: '/evaluation', label: 'Evaluation', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
   { to: '/comparison', label: 'Model Comparison', icon: 'M8 3v18M16 3v18M3 8h5M16 14h5' },
+  { to: '/detection', label: 'Live Detection', icon: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3zM9 12l2 2 4-4' },
 ];
 
 function Logo() {
@@ -90,6 +92,7 @@ export default function App() {
             <Route path="/attacks" element={<Attacks />} />
             <Route path="/evaluation" element={<Evaluation />} />
             <Route path="/comparison" element={<Comparison />} />
+            <Route path="/detection" element={<Detection />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>

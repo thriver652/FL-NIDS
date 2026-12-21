@@ -123,6 +123,8 @@ def run_federated(clients, test, d, class_names, algorithm, cfg, attack, on_roun
         uploads += len(updates)
         # 3. server aggregation
         global_w = aggregate_median(updates) if algorithm == "median" else aggregate_fedavg(updates, weights)
+        # how far each client's model is from the new global model (poisoned updates stand out)
+        client_dist = {str(k): float((u - global_w).norm()) for k, u in zip(schedule[r], updates)}
 
         set_flat(global_model, global_w.clone())
         m = _evaluate(global_model, test, class_names)
@@ -130,6 +132,7 @@ def run_federated(clients, test, d, class_names, algorithm, cfg, attack, on_roun
             "round": r + 1, "test_loss": m["loss"], "accuracy": m["accuracy"], "f1_macro": m["f1_macro"],
             "train_loss": float(np.average(losses, weights=weights)),
             "participants": schedule[r], "n_participants": len(schedule[r]),
+            "client_dist": client_dist,
         }
         history.append(rec)
         if on_round:
@@ -142,6 +145,7 @@ def run_federated(clients, test, d, class_names, algorithm, cfg, attack, on_roun
                     # each participant downloads the global model and uploads its update
                     "total_bytes": bytes_per_model * uploads * 2, "uploads": uploads},
         "duration_s": time.time() - t0,
+        "_model": global_model,  # kept in memory for live detection, never stored as JSON
     }
 
 

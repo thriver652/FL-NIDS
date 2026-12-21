@@ -83,3 +83,24 @@ def test_upload_and_errors():
     assert client.post("/api/jobs", json={"kind": "train"}).status_code == 400  # no clients yet
     assert client.post("/api/clients", json={"numClients": 9}).status_code == 422
     assert client.post("/api/dataset/upload", files={"file": ("x.txt", b"a,b", "text/plain")}).status_code == 400
+
+
+def test_detection_and_model_export():
+    client.post("/api/quickstart")
+    client.post("/api/jobs", json={"kind": "train", "train": FAST, "attack": {"malicious": [1]}})
+    j = wait_job()
+    assert j["status"] == "done"
+    assert all("client_dist" in h for h in j["history"])
+    info = client.get("/api/model").json()
+    assert info["experimentId"] == j["resultId"]
+    r = client.post("/api/detect/sample", json={"n": 30, "seed": 1}).json()
+    assert r["summary"]["total"] == 30 and 0 <= r["summary"]["accuracy"] <= 1
+    assert abs(sum(r["rows"][0]["probs"].values()) - 1) < 1e-4
+    csv = backend.generate_sample(40, 5).to_csv(index=False).encode()
+    r = client.post("/api/detect/upload", files={"file": ("flows.csv", io.BytesIO(csv), "text/csv")})
+    assert r.status_code == 200 and r.json()["summary"]["total"] == 40
+    bad = client.post("/api/detect/upload", files={"file": ("x.csv", io.BytesIO(b"a,b\n1,2\n"), "text/csv")})
+    assert bad.status_code == 400 and "missing" in bad.json()["detail"]
+    pt = client.get("/api/model/download")
+    blob = torch.load(io.BytesIO(pt.content), weights_only=False)
+    assert blob["class_names"] and "state_dict" in blob

@@ -38,5 +38,9 @@ export const api = {
   experiments: () => request('GET', '/experiments'),
   deleteExperiment: (id) => request('DELETE', `/experiments/${id}`),
   clearExperiments: () => request('DELETE', '/experiments'),
+  model: () => request('GET', '/model'),
+  detectSample: (n, seed) => request('POST', '/detect/sample', { n, seed }),
+  detectUpload: (file) => { const f = new FormData(); f.append('file', file); return request('POST', '/detect/upload', f); },
+  modelDownloadUrl: () => `${BASE}/api/model/download`,
   sampleCsvUrl: (rows = 6000) => `${BASE}/api/dataset/sample.csv?rows=${rows}`,
 };
