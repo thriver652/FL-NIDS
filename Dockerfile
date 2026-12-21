@@ -1,5 +1,5 @@
 # FL-NIDS: one container that serves the React UI and the FastAPI backend.
-# Works on Hugging Face Spaces (port 7860), Render, Railway, Cloud Run or any Docker host ($PORT is respected).
+# Works on Render (render.yaml), Railway, Cloud Run, Hugging Face or any Docker host ($PORT is respected).
 
 # ---------- 1. build the React frontend ----------
 FROM node:22-slim AS frontend
@@ -13,9 +13,11 @@ RUN npm run build
 
 # ---------- 2. Python backend + built UI ----------
 FROM python:3.12-slim
+# One PyTorch thread: on small cloud CPUs (e.g. 0.1 vCPU) extra threads only compete and training gets ~2x slower.
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
+    OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
     PORT=7860 FLNIDS_DB=/app/data/experiments.db
-# non-root user (required by Hugging Face Spaces)
+# run as a non-root user
 RUN useradd -m -u 1000 user
 WORKDIR /app
 COPY backend/requirements-deploy.txt ./backend/

@@ -1,0 +1,47 @@
+# Runs on every push to main and on pull requests: backend tests, frontend build, Docker image build.
+# Render (render.yaml) deploys main automatically once these checks pass.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend packages
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch
+          pip install -r backend/requirements.txt
+      - name: Backend tests
+        working-directory: backend
+        run: python -m pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Frontend build
+        run: |
+          npm ci
+          npm run build
+
+  docker:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the deployment image
+        run: docker build -t fl-nids .
+      - name: Smoke test the container
+        run: |
+          docker run -d --name app -p 7860:7860 fl-nids
+          for i in $(seq 1 30); do curl -sf http://localhost:7860/api/health && break; sleep 2; done
+          curl -sf http://localhost:7860/api/health
+          curl -sf http://localhost:7860/ | grep -q "FL-NIDS"

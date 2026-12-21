@@ -67,26 +67,24 @@ Open http://localhost:5173. API docs (Swagger): http://localhost:8000/docs.
 ## Deploy (public website)
 
 The app ships as **one Docker container** (`Dockerfile`): the React UI is built and served by the FastAPI backend.
-It runs on any Docker host; the default target is a free **Hugging Face Space**, deployed automatically by GitHub Actions.
+The default host is **Render's free web service** (`render.yaml`); the same image runs on Railway, Cloud Run or any Docker host.
 
-**One-time setup**
+**One-time setup (about 5 minutes)**
 
-1. Create a free account at https://huggingface.co and make an access token with **Write** permission
-   (Settings -> Access Tokens -> New token).
-2. In this GitHub repo: Settings -> Secrets and variables -> Actions -> **New repository secret**,
-   name `HF_TOKEN`, value = the token.
-3. Push to `main` (or Actions -> *Test and deploy* -> *Run workflow*).
+1. Sign up at https://render.com with your GitHub account (the free plan needs no card).
+2. Render dashboard -> **New** -> **Blueprint** -> choose the `FL-NIDS` repo -> **Apply**.
+3. The first build takes about 5-8 minutes. Your link is `https://fl-nids.onrender.com`
+   (Render adds a suffix if that name is taken; the dashboard shows the exact URL).
 
-Every push to `main` then runs the tests and the frontend build, and, if they pass, deploys to
-`https://huggingface.co/spaces/<hf-username>/fl-nids`. The live link is `https://<hf-username>-fl-nids.hf.space`
-(also printed in the workflow summary). The first Docker build on Hugging Face takes about 5 minutes.
-To use another Space name, add a repository **variable** `HF_SPACE` = `<hf-username>/<name>`.
+After that, every push to `main` runs the GitHub Actions checks (`.github/workflows/ci.yml`: backend tests,
+frontend build, Docker image build and smoke test), and Render redeploys automatically once they pass.
 
-Notes: a free Space sleeps after 48 hours without visitors and wakes up on the next visit (about a minute).
-The demo keeps one shared session, so everyone who opens the link sees the same dataset and experiments.
+Free-plan notes (tested with the same limits: 0.1 CPU, 512 MB RAM): one training run takes about 35 s, a full
+model comparison about 1 minute, peak memory about 350 MB. The service sleeps after 15 minutes without visitors;
+the next visit wakes it in about a minute, and the in-memory session and experiment history start fresh
+(use *Quick start demo*). Open the link a few minutes before a presentation. Everyone who opens the link shares one demo session.
 
-Other hosts: `docker build -t fl-nids . && docker run -p 7860:7860 fl-nids` works locally, and the same image
-runs on Render, Railway or Google Cloud Run (the `PORT` environment variable is respected).
+Run the container locally: `docker build -t fl-nids . && docker run -p 7860:7860 fl-nids`, then open http://localhost:7860.
 
 ## Tests
 
